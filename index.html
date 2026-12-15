@@ -55,7 +55,7 @@ const vis = i => mostrarOk || (est(i)!=="ok" && est(i)!=="inexiste");
 const $ = id => document.getElementById(id);
 const nomeEl = $("nome"); try { nomeEl.value = localStorage.getItem(KEY+"-nome") || ""; } catch (e) {}
 nomeEl.oninput = () => { try { localStorage.setItem(KEY+"-nome", nomeEl.value); } catch (e) {} };
-const respondido = r => r && (r.certo || r.inexiste || r.foto || r.desc || r.preco || r.gram || r.tenho || r.novo || r.ignorar);
+const respondido = r => r && (r.certo || r.inexiste || r.foto || r.desc || r.preco || r.gram || r.tenho || r.novo || r.existe || r.ignorar);
 function feito(i){ return respondido(resp[i.id]); }
 const pronto = i => i.tipo==="produto" && i.st==="ok";
 const conc = i => feito(i);
@@ -78,34 +78,36 @@ function render(){
   $("prog").style.width = (100*f/tot)+"%"; $("progtxt").textContent = f+" de "+tot+" respondidos · mostrando "+its.length;
 }
 function card(i){
-  const r = resp[i.id] || {}; let [lbl,cor] = ST[i.st]; if (r.inexiste) { [lbl,cor] = ST.inexiste; } else if (r.certo && i.st!=="ok") { lbl = "Tudo certo (marcado por você)"; cor = "#15803d"; }
+  const r = resp[i.id] || {}; let [lbl,cor] = ST[i.st]; if (r.inexiste) { [lbl,cor] = ST.inexiste; } else if (r.certo && i.st!=="ok") { lbl = "Tudo certo (marcado por você)"; cor = "#15803d"; } else if (r.existe) { lbl = "Produto já existe (falta atribuir a foto)"; cor = "#1d4ed8"; }
   const ck = (k,t) => `<label><input type="checkbox" data-id="${i.id}" data-k="${k}" ${r[k]?'checked':''}> ${t}</label>`;
   const img = i.foto ? `<img loading="lazy" src="${i.foto}" alt="" onclick="zoom('${i.foto}')">` : `<div class="nf">sem foto</div>`;
   let ops;
-  if (i.tipo==="foto") ops = ck("novo","É produto novo (cadastrar)")+ck("ignorar","Ignorar esta foto");
+  if (i.tipo==="foto") ops = ck("existe","Produto já existe (falta atribuir a foto)")+ck("novo","É produto novo (cadastrar)")+ck("ignorar","Ignorar esta foto");
   else { ops = ck("certo","✅ Tudo certo")+ck("foto","🖼️ Foto errada")+ck("desc","📝 Descrição errada")+ck("preco","💲 Preço errado")+ck("gram","⚖️ Gramatura errada"); if(!i.foto) ops += ck("tenho","📷 Tenho a foto"); ops += ck("inexiste","🚫 Produto errado / não existe mais"); }
-  const erro = r.inexiste||r.foto||r.desc||r.preco||r.gram||r.novo||r.tenho;
+  const erro = r.inexiste||r.foto||r.desc||r.preco||r.gram||r.novo||r.existe||r.tenho;
   return `<div class="c ${conc(i)?'feito':''} ${erro?'erro':''}">${img}<div class="t"><b>${esc(i.nome)}</b>
   <span class="tag" style="background:${cor}">${lbl}</span>
   ${i.tipo==="produto"?`<div class="mut">Gramatura no nome: ${esc(i.gram||"—")} · <span class="price">R$ ${i.preco.toFixed(2).replace(".",",")}</span></div>
   <div class="mut">${i.desc?esc(i.desc):"<i>(sem descrição cadastrada)</i>"}</div>`:""}
   ${i.obs?`<div class="ob">${esc(i.obs)}</div>`:""}
   <div class="chk">${ops}</div>
-  <textarea data-id="${i.id}" data-k="txt" placeholder="${i.tipo==='foto'?'Nome e preço do produto, se for novo':'Escreva o certo: descrição, gramatura, preço…'}">${esc(r.txt||"")}</textarea></div></div>`;
+  <textarea data-id="${i.id}" data-k="txt" placeholder="${i.tipo==='foto'?(r.existe?'Nome ou código do produto já cadastrado (opcional)':'Nome e preço do produto, se for novo'):'Escreva o certo: descrição, gramatura, preço…'}">${esc(r.txt||"")}</textarea></div></div>`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function zoom(src){ const z=$("zoom"); z.firstElementChild.src=src; z.style.display="flex"; } $("zoom").onclick = () => $("zoom").style.display="none";
 $("lista").addEventListener("change", e => { const t = e.target, id = t.dataset.id; if(!id) return; const r = resp[id] = resp[id] || {};
   if (t.type==="checkbox") { r[t.dataset.k] = t.checked; if ((t.dataset.k==="certo"||t.dataset.k==="inexiste") && t.checked) { r.foto=r.desc=r.preco=r.gram=false; r.certo = t.dataset.k==="certo"; r.inexiste = t.dataset.k==="inexiste"; }
-    else if (t.dataset.k!=="certo" && t.checked) r.certo=false; if (t.dataset.k!=="inexiste" && t.checked) r.inexiste=false; render(); if ((t.dataset.k==="certo"||t.dataset.k==="inexiste") && t.checked && !mostrarOk) aviso(id); } else r.txt = t.value; salvar(); });
+    else if (t.dataset.k!=="certo" && t.checked) r.certo=false; if (t.dataset.k!=="inexiste" && t.checked) r.inexiste=false;
+    if ((t.dataset.k==="existe"||t.dataset.k==="novo"||t.dataset.k==="ignorar") && t.checked) { r.existe = t.dataset.k==="existe"; r.novo = t.dataset.k==="novo"; r.ignorar = t.dataset.k==="ignorar"; }
+    render(); if ((t.dataset.k==="certo"||t.dataset.k==="inexiste") && t.checked && !mostrarOk) aviso(id); } else r.txt = t.value; salvar(); });
 $("lista").addEventListener("input", e => { if (e.target.tagName==="TEXTAREA") { const id=e.target.dataset.id; (resp[id]=resp[id]||{}).txt=e.target.value; salvar(); } });
 let tt; function aviso(id){ const T=$("toast"); T.innerHTML='✅ Movido para "já respondidos" <button>Desfazer</button>'; T.style.display="block";
   T.querySelector("button").onclick = () => { resp[id].certo=false; resp[id].inexiste=false; salvar(); T.style.display="none"; render(); }; clearTimeout(tt); tt=setTimeout(()=>T.style.display="none",5000); }
 $("busca").oninput = render; $("pend").onchange = render; $("ordem").onchange = render; $("vok").onclick = () => { mostrarOk = !mostrarOk; if(!mostrarOk && fst==="ok") fst="todos"; render(); }; $("setor").onchange = () => { fset = $("setor").value; render(); };
 function linhas(){ const nome = nomeEl.value.trim(), agora = new Date().toISOString();
   return DADOS.itens.filter(feito).map(i => { const r = resp[i.id]; return {revisor:nome, enviado_em:agora, id:i.id, tipo:i.tipo, setor:i.setor, nome:i.nome,
-    situacao_atual:r.inexiste?"MARCADO: produto errado / não existe mais (era: "+ST[i.st][0]+")":ST[i.st][0], tudo_certo:!!r.certo, foto_errada:!!r.foto, descricao_errada:!!r.desc, preco_errado:!!r.preco, gramatura_errada:!!r.gram,
-    tenho_a_foto:!!r.tenho, produto_novo:!!r.novo, ignorar:!!r.ignorar, texto:(r.txt||"").trim()}; }); }
+    situacao_atual:r.inexiste?"MARCADO: produto errado / não existe mais (era: "+ST[i.st][0]+")":r.existe?"MARCADO: produto já existe — falta atribuir foto (era: "+ST[i.st][0]+")":ST[i.st][0], tudo_certo:!!r.certo, foto_errada:!!r.foto, descricao_errada:!!r.desc, preco_errado:!!r.preco, gramatura_errada:!!r.gram,
+    tenho_a_foto:!!r.tenho, produto_novo:!!r.novo, produto_ja_existe:!!r.existe, ignorar:!!r.ignorar, texto:(r.txt||"").trim()}; }); }
 function baixar(){ const L = linhas(); if(!L.length){alert("Nada respondido ainda.");return;}
   const cols = Object.keys(L[0]), q = v => '"'+String(v).replace(/"/g,'""')+'"';
   const csv = "﻿"+cols.join(",")+"\n"+L.map(l=>cols.map(c=>q(l[c])).join(",")).join("\n");
